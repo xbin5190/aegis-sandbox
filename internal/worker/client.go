@@ -59,6 +59,9 @@ func (l *Listener) Accept(ctx context.Context) (*Client, error) {
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("worker: accept timeout/canceled: %w", ctx.Err())
 		}
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			return nil, fmt.Errorf("worker: accept timeout: %w", context.DeadlineExceeded)
+		}
 		return nil, fmt.Errorf("worker: accept unix: %w", err)
 	}
 	return NewClient(conn), nil
@@ -194,6 +197,9 @@ func (c *Client) call(ctx context.Context, req Request, onChunk func(stream, dat
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			return nil, context.DeadlineExceeded
+		}
 		return nil, err
 	}
 
@@ -202,6 +208,9 @@ func (c *Client) call(ctx context.Context, req Request, onChunk func(stream, dat
 		if err := ReadFrame(c.conn, &frame); err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
+			}
+			if errors.Is(err, os.ErrDeadlineExceeded) {
+				return nil, context.DeadlineExceeded
 			}
 			return nil, err
 		}
