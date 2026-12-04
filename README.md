@@ -1,5 +1,10 @@
 # aegis-sandbox
 
+[![CI](https://github.com/xbin5190/aegis-sandbox/actions/workflows/ci.yml/badge.svg)](https://github.com/xbin5190/aegis-sandbox/actions/workflows/ci.yml)
+[![Go](https://img.shields.io/badge/Go-1.27.4-00ADD8?logo=go&logoColor=white)](go.mod)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP%20%2B%20stdio-6366f1)](internal/mcp/server.go)
+
 > **面向 AI Agent 的 Go 控制面 + 原生 Linux 6 层内核微沙箱安全代码执行运行时**（AI Infra 基础设施层，对标 E2B / Modal 核心运行时）
 
 `aegis-sandbox` 用纯 Go 零 CGO 实现高并发微沙箱控制面，直接编排 Linux 原生隔离原语（Bubblewrap Namespace + 纯 Go `seccomp-bpf` + 非 root `systemd-run --user --scope` 真 cgroup v2 + `prlimit` + 限容 `tmpfs` + Unix Domain Socket 反连常驻 Python Stateful Worker），对外提供 **REST / SSE 实时流式接口** 与 **标准 MCP Server（Streamable HTTP `/mcp` + `stdio`）**，并与 [opspilot-agent](https://github.com/xbin5190/opspilot-agent) 完成真实电商多平台财务对账 + Matplotlib 图表生成联动闭环。
@@ -117,6 +122,7 @@ CGO_ENABLED=1 go test -race -count=1 ./...
 |---|---|
 | `GET /` | 内置零依赖监控与 SSE 沙盒交互控制台 |
 | `GET /healthz` / `GET /api/v1/stats` | 健康检查与 Warm Pool / Scheduler / Reconciler 实时遥测 |
+| `GET /metrics` | 标准 Prometheus 文本格式指标（`0.0.4`，含池水位、热命中、背压 429、安全拦截与孤儿清扫计数） |
 | `POST /api/v1/sessions` | 租用/续租 Warm Pool 沙箱会话 |
 | `POST /api/v1/sessions/{id}/heartbeat` | 会话租约心跳续期 |
 | `DELETE /api/v1/sessions/{id}` | 释放并异步回收沙箱 |

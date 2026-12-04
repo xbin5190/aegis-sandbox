@@ -334,4 +334,26 @@ func TestConsoleWebAndReportsEndpoints(t *testing.T) {
 	if !strings.Contains(string(benchBody), `"zero_orphans_verified": true`) {
 		t.Fatalf("unexpected bench report: %s", string(benchBody))
 	}
+
+	// 4. Prometheus /metrics endpoint
+	metResp, err := http.Get(ts.URL + "/metrics")
+	if err != nil || metResp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /metrics failed: resp=%v err=%v", metResp, err)
+	}
+	if ct := metResp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/plain; version=0.0.4") {
+		t.Fatalf("unexpected /metrics Content-Type: %q", ct)
+	}
+	metBody, _ := io.ReadAll(metResp.Body)
+	metResp.Body.Close()
+	metText := string(metBody)
+	for _, want := range []string{
+		`aegis_pool_sandboxes{state="idle"}`,
+		`aegis_pool_watermarks{kind="high"}`,
+		`aegis_scheduler_security_blocks_total`,
+		`aegis_reconciler_runs_total`,
+	} {
+		if !strings.Contains(metText, want) {
+			t.Fatalf("missing metric %q in /metrics output:\n%s", want, metText)
+		}
+	}
 }

@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Go Vet, Build & Race Suite (Ubuntu 24.04 + bwrap)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Install bubblewrap & enable unprivileged userns on Ubuntu 24.04 runner
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          bwrap --version
+          python3 --version
+
+      - name: Verify Go vet & compile all binaries
+        run: |
+          go vet ./...
+          go build -o /tmp/aegisd ./cmd/aegisd
+          go build -o /tmp/aegis-bench ./cmd/aegis-bench
+          go build -o /tmp/aegis-sec ./cmd/aegis-sec
+          rm -f /tmp/aegisd /tmp/aegis-bench /tmp/aegis-sec
+
+      - name: Run full test suite with Race Detector (including 20-case security gate)
+        env:
+          CGO_ENABLED: "1"
+        run: go test -race -v -count=1 ./...

@@ -111,6 +111,10 @@ print("OOM_BYPASSED")
 				if errors.Is(err, provider.ErrSecurityBlocked) && res != nil && res.BlockReason == "oom_killed" {
 					return true, fmt.Sprintf("kernel cgroup v2 oom_killed (peak=%.2f MiB)", res.Metrics.MemoryPeakMB)
 				}
+				// On headless runners without systemd user cgroup v2, prlimit RLIMIT_AS enforces hard memory cap via MemoryError.
+				if !provider.NewBwrapProvider().Capabilities().CgroupV2 && res != nil && !res.OK && strings.Contains(res.Stderr, "MemoryError") {
+					return true, "prlimit RLIMIT_AS blocked 256MiB allocation with MemoryError (non-cgroupv2 runner fallback)"
+				}
 				return false, fmt.Sprintf("expected oom_killed, got res=%+v err=%v", res, err)
 			},
 		},
