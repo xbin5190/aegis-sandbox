@@ -121,6 +121,10 @@ func BuildBwrapArgs(spec BwrapSpec, ipcDir, workerScriptHostPath string, seccomp
 		"--setenv", "PYTHONDONTWRITEBYTECODE", "1",
 		"--setenv", "MPLBACKEND", "Agg",
 		"--setenv", "MPLCONFIGDIR", "/tmp/.mplconfig",
+		"--setenv", "OPENBLAS_NUM_THREADS", "1",
+		"--setenv", "OMP_NUM_THREADS", "1",
+		"--setenv", "MKL_NUM_THREADS", "1",
+		"--setenv", "NUMEXPR_NUM_THREADS", "1",
 	)
 
 	if seccompFD > 0 {

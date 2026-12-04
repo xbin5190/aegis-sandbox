@@ -73,6 +73,18 @@ func DefaultSandboxConfig(id, runtimeDir string) SandboxConfig {
 	}
 }
 
+// WithReadOnlyVenv mounts a host Python virtual environment read-only at /opt/venv
+// without exposing the host user's home directory, and switches PythonBin to it.
+func (c SandboxConfig) WithReadOnlyVenv(hostVenvDir string) SandboxConfig {
+	c.ExtraMounts = append(append([]MountSpec(nil), c.ExtraMounts...), MountSpec{
+		Source:   hostVenvDir,
+		Target:   "/opt/venv",
+		ReadOnly: true,
+	})
+	c.PythonBin = "/opt/venv/bin/python"
+	return c
+}
+
 // Validate checks invariants before spawning a sandbox instance.
 func (c SandboxConfig) Validate() error {
 	if strings.TrimSpace(c.SandboxID) == "" {
