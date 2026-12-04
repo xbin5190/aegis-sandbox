@@ -23,6 +23,20 @@
 
 ---
 
+## 实测控制台与双项目联动产物
+
+### 1. 内置控制面监控与 SSE 有状态沙盒控制台（`http://127.0.0.1:8090/`）
+> 实跑截图：顶部 6 层隔离能力全绿、Warm Pool 水位实时遥测（`Idle: 3 / Leased: 1 / Warm Hits: 100%`）、左侧 SSE 实时执行 Pandas 对账并渲染 `demo_reconcile.png`、右侧展示 `20/20 (100.0%)` 安全对抗门禁与自愈结果。
+
+![Aegis Sandbox Control Plane Console](docs/assets/console_dashboard.png)
+
+### 2. 与 `opspilot-agent` 标准 MCP 实战联动生成的真实财务对账图
+> 由 `opspilot-agent` 通过 `POST http://127.0.0.1:8090/mcp` 导出 PostgreSQL 三平台订单流水送入 `aegis-sandbox` 双轮有状态执行（`lease_acquire_ms=0ms`，`stateful_memory_reused=true`）后回传下载的真实双子图 PNG（`87,160 bytes`）。
+
+![OpsPilot x Aegis-Sandbox Real Reconciliation Chart](docs/assets/opspilot_reconcile_diff.png)
+
+---
+
 ## 架构总览
 
 ```text
