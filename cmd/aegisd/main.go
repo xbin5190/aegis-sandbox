@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/xbin5190/aegis-sandbox/internal/mcp"
 	"github.com/xbin5190/aegis-sandbox/internal/pool"
 	"github.com/xbin5190/aegis-sandbox/internal/provider"
 	"github.com/xbin5190/aegis-sandbox/internal/reconciler"
@@ -20,7 +21,8 @@ import (
 )
 
 func main() {
-	addr := flag.String("addr", "127.0.0.1:8090", "HTTP/SSE control-plane listen address")
+	addr := flag.String("addr", "127.0.0.1:8090", "HTTP/SSE + MCP Streamable HTTP listen address")
+	mcpStdio := flag.Bool("mcp-stdio", false, "run as standard MCP stdio server (logs redirected to stderr)")
 	runtimeDir := flag.String("runtime-dir", "/tmp/aegis-sandbox/pool", "native Linux runtime directory for sandboxes")
 	minIdle := flag.Int("min-idle", 2, "Warm Pool low watermark")
 	targetIdle := flag.Int("target-idle", 4, "Warm Pool high watermark")
@@ -30,6 +32,10 @@ func main() {
 	memoryMB := flag.Int("memory-mb", 512, "per-sandbox cgroup v2 MemoryMax in MiB")
 	venvDir := flag.String("venv", defaultVenvDir(), "optional read-only Python venv directory mounted at /opt/venv")
 	flag.Parse()
+
+	if *mcpStdio {
+		log.SetOutput(os.Stderr)
+	}
 
 	bp := provider.NewBwrapProvider()
 	caps := bp.Capabilities()
@@ -99,6 +105,21 @@ func main() {
 		Scheduler:  sched,
 		Reconciler: rec,
 	})
+	mcpSrv := mcp.NewServer(sched, srv.Artifacts())
+	srv.Mux().Handle("/mcp", mcpSrv)
+
+	if *mcpStdio {
+		log.Printf("aegisd: serving standard MCP over stdio")
+		if err := mcpSrv.ServeStdio(rootCtx, os.Stdin, os.Stdout); err != nil && !errors.Is(err, context.Canceled) {
+			log.Printf("aegisd: mcp stdio exited with error: %v", err)
+		}
+		shutCtx, shutCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer shutCancel()
+		_ = sched.Close(shutCtx)
+		_ = rec.Close(shutCtx)
+		_ = p.Close(shutCtx)
+		return
+	}
 
 	httpServer := &http.Server{
 		Addr:              *addr,
@@ -110,7 +131,7 @@ func main() {
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 
 	go func() {
-		log.Printf("aegisd: HTTP/SSE listening on http://%s", *addr)
+		log.Printf("aegisd: HTTP/SSE + MCP (/mcp) listening on http://%s", *addr)
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("aegisd: ListenAndServe: %v", err)
 		}
