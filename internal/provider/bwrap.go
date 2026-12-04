@@ -143,6 +143,7 @@ func (p *BwrapProvider) Create(ctx context.Context, cfg SandboxConfig) (SandboxI
 		runtimeDir: cfg.RuntimeDir,
 		scopeUnit:  launch.ScopeUnit,
 		usingCgrp2: launch.UsingCgrp2,
+		memoryMB:   cfg.Limits.MemoryMB,
 		cmd:        launch.Cmd,
 		pid:        launch.Cmd.Process.Pid,
 		waitDone:   make(chan struct{}),
@@ -201,6 +202,7 @@ type bwrapInstance struct {
 	runtimeDir string
 	scopeUnit  string
 	usingCgrp2 bool
+	memoryMB   int
 	cmd        *exec.Cmd
 	pid        int
 	client     *worker.Client
@@ -299,18 +301,27 @@ func (b *bwrapInstance) Exec(ctx context.Context, req ExecRequest) (*ExecResult,
 		// Case 2: Worker died mid-exec (e.g. cgroup v2 OOM kill or seccomp KILL_PROCESS)
 		oomKills := isolation.ReadCgroupOOMKills(b.scopeUnit)
 		peakMB := isolation.ReadCgroupMemoryPeakMB(b.scopeUnit)
-		// Brief wait for kernel cgroup memory.events to settle if process is dying
+		exited := false
+		// Brief wait for kernel cgroup memory.events and waitErr to settle if process is dying
 		if oomKills == 0 {
 			select {
 			case <-b.waitDone:
+				exited = true
 				oomKills = isolation.ReadCgroupOOMKills(b.scopeUnit)
 				if p := isolation.ReadCgroupMemoryPeakMB(b.scopeUnit); p > peakMB {
 					peakMB = p
 				}
-			case <-time.After(100 * time.Millisecond):
+			case <-time.After(200 * time.Millisecond):
 			}
 		}
-		if oomKills > 0 {
+		// On some systemd versions (e.g. Ubuntu 24.04), systemd removes the empty .scope
+		// directory within milliseconds of an OOM SIGKILL, causing ReadCgroupOOMKills to see ENOENT.
+		// Detect that case cleanly via exit status 137 / SIGKILL when we did not kill it ourselves.
+		killedByKernelOOM := oomKills > 0 || (exited && b.usingCgrp2 && !b.closed.Load() && isSIGKILLExit(b.waitErr))
+		if killedByKernelOOM {
+			if peakMB == 0 && b.memoryMB > 0 {
+				peakMB = float64(b.memoryMB)
+			}
 			b.hardKill()
 			return &ExecResult{
 				OK:              false,
@@ -462,4 +473,18 @@ func maxInt64(a, b int64) int64 {
 		return a
 	}
 	return b
+}
+
+func isSIGKILLExit(err error) bool {
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) {
+		return false
+	}
+	if exitErr.ExitCode() == 137 {
+		return true
+	}
+	if ws, ok := exitErr.Sys().(syscall.WaitStatus); ok {
+		return ws.Signaled() && ws.Signal() == syscall.SIGKILL
+	}
+	return false
 }
