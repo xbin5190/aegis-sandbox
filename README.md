@@ -95,7 +95,7 @@
 - **提权与 Seccomp-BPF (`SEC-15`~`18`)**：`ctypes` 直调 `ptrace(101)`、`mount(165)`、`unshare(272)`、`io_uring_setup(425)`、`bpf(321)` 内核均直接返回 `EPERM(1)`；`CapEff=0`、`NoNewPrivs=1`、`Seccomp=2`、`setuid(0)` 拒绝。
 - **IPC 破坏与脱离进程组逃逸 (`SEC-19`~`20`)**：恶意代码向自身 UDS fd 伪造写入 `0xFFFFFFFF`（4GB）包头被 Go `MaxFrameBytes=16MiB` 守卫秒拒不 OOM 并自愈；`setsid sleep 120` 被 PID Namespace + cgroup v2 scope 强杀清零。
 
-### 3. 与 `opspilot-agent` 双项目 MCP 真联动实录（M4 Step 4.2）
+### 3. 与 `opspilot-agent` 双项目 MCP 真联动实录
 
 - **对接协议**：`opspilot-agent` 新增标准 MCP Client 调用 `POST http://127.0.0.1:8090/mcp`，自动编排第 6 个工具 `run_reconciliation_code_in_sandbox`。
 - **双轮 Stateful 实测（总耗时 `2,196 ms`）**：
@@ -143,5 +143,11 @@ CGO_ENABLED=1 go test -race -count=1 ./...
 | `POST /api/v1/exec` | 同步执行 Python 代码（支持 inline `files` 挂载与产物 URL 回传） |
 | `POST /api/v1/exec/stream` | SSE 实时流式执行（分帧推送 `stdout`/`stderr`/`artifact`/`security_event`/`metrics`/`done`） |
 | `GET /api/v1/artifacts/{id}` | 下载沙箱生成的 PNG / CSV 等文件产物 |
-| `GET /api/v1/reports/security` / `bench` | 获取 M3 20 条安全报告与 M2 压测基准 JSON |
+| `GET /api/v1/reports/security` / `bench` | 获取 20 条安全对抗报告与压测基准 JSON |
 | `POST /mcp`（及 `--mcp-stdio`） | 标准 MCP JSON-RPC 2.0，暴露 `sandbox_create_or_get_session`、`sandbox_exec_python`、`sandbox_release_session` |
+
+---
+
+## 工程文档
+
+- [docs/architecture.md](docs/architecture.md) — 6 层隔离架构设计、目录说明与 Linux / WSL2 运行环境约定
