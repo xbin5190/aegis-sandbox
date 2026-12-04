@@ -3,6 +3,7 @@ package provider
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -117,6 +118,24 @@ func (p *BwrapProvider) Create(ctx context.Context, cfg SandboxConfig) (SandboxI
 
 	if err := launch.Cmd.Start(); err != nil {
 		return nil, fmt.Errorf("bwrap: start sandbox process: %w", err)
+	}
+
+	// Persist crash-recovery metadata on native Linux /tmp for the Reconciler.
+	meta := struct {
+		SandboxID string    `json:"sandbox_id"`
+		PID       int       `json:"pid"`
+		ScopeUnit string    `json:"scope_unit,omitempty"`
+		OwnerPID  int       `json:"owner_pid"`
+		CreatedAt time.Time `json:"created_at"`
+	}{
+		SandboxID: cfg.SandboxID,
+		PID:       launch.Cmd.Process.Pid,
+		ScopeUnit: launch.ScopeUnit,
+		OwnerPID:  os.Getpid(),
+		CreatedAt: time.Now().UTC(),
+	}
+	if rawMeta, merr := json.Marshal(meta); merr == nil {
+		_ = os.WriteFile(filepath.Join(cfg.RuntimeDir, "meta.json"), rawMeta, 0o640)
 	}
 
 	inst := &bwrapInstance{

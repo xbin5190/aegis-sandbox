@@ -33,6 +33,7 @@ type Pool struct {
 	started         bool
 	closed          bool
 	warming         int
+	warmingIDs      map[string]struct{}
 	idle            []*entry
 	leased          map[string]*entry // sessionID -> entry
 	dirtyQueue      []*entry
@@ -74,6 +75,7 @@ func New(prov provider.SandboxProvider, cfg Config) (*Pool, error) {
 	return &Pool{
 		prov:          prov,
 		cfg:           cfg,
+		warmingIDs:    make(map[string]struct{}),
 		leased:        make(map[string]*entry),
 		notifyCh:      make(chan struct{}),
 		replenishCh:   make(chan struct{}, 1),
@@ -342,6 +344,27 @@ func (p *Pool) Stats() Stats {
 	}
 }
 
+// ActiveSandboxIDs returns all sandbox IDs currently managed by the Pool
+// (Warming, Idle, Leased, or pending Dirty recycle) so the Reconciler never sweeps live sandboxes.
+func (p *Pool) ActiveSandboxIDs() map[string]struct{} {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	ids := make(map[string]struct{}, len(p.warmingIDs)+len(p.idle)+len(p.leased)+len(p.dirtyQueue))
+	for id := range p.warmingIDs {
+		ids[id] = struct{}{}
+	}
+	for _, ent := range p.idle {
+		ids[ent.id] = struct{}{}
+	}
+	for _, ent := range p.leased {
+		ids[ent.id] = struct{}{}
+	}
+	for _, ent := range p.dirtyQueue {
+		ids[ent.id] = struct{}{}
+	}
+	return ids
+}
+
 // Close shuts down background loops and recycles all Idle, Leased, Warming, and Dirty sandboxes.
 func (p *Pool) Close(ctx context.Context) error {
 	p.mu.Lock()
@@ -517,10 +540,14 @@ func (p *Pool) warmOne() {
 		state:     StateWarming,
 		createdAt: time.Now(),
 	}
+	p.mu.Lock()
+	p.warmingIDs[id] = struct{}{}
+	p.mu.Unlock()
 
 	inst, err := p.prov.Create(p.bgCtx, cfg)
 	if err != nil {
 		p.mu.Lock()
+		delete(p.warmingIDs, id)
 		p.warming--
 		p.mustTransitionLocked(ent, StateRecycled)
 		p.totalCreateErrs++
@@ -533,6 +560,7 @@ func (p *Pool) warmOne() {
 	ent.inst = inst
 
 	p.mu.Lock()
+	delete(p.warmingIDs, id)
 	p.warming--
 	if p.closed {
 		// Pool closed while creating: immediately recycle
