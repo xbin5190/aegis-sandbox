@@ -107,10 +107,13 @@ func startTestControlPlane(t *testing.T, maxConc, maxQueue int) (*httptest.Serve
 	readyCancel()
 
 	srv := streaming.NewServer(streaming.Dependencies{
-		Provider:   bp,
-		Pool:       p,
-		Scheduler:  sched,
-		Reconciler: rec,
+		Provider:           bp,
+		Pool:               p,
+		Scheduler:          sched,
+		Reconciler:         rec,
+		WebDir:             "../../web",
+		SecurityReportPath: "../../eval/security_suite/report.json",
+		BenchReportPath:    "../../eval/bench_report.json",
 	})
 	ts := httptest.NewServer(srv)
 
@@ -293,5 +296,42 @@ func TestSSESecurityEventOnTimeoutAndSelfHeal(t *testing.T) {
 	statsResp.Body.Close()
 	if !strings.Contains(string(rawStats), `"total_security_blocks":1`) {
 		t.Fatalf("expected total_security_blocks=1 in stats: %s", string(rawStats))
+	}
+}
+
+func TestConsoleWebAndReportsEndpoints(t *testing.T) {
+	ts, _, _ := startTestControlPlane(t, 2, 8)
+
+	// 1. Console index.html
+	idxResp, err := http.Get(ts.URL + "/")
+	if err != nil || idxResp.StatusCode != http.StatusOK {
+		t.Fatalf("GET / failed: resp=%v err=%v", idxResp, err)
+	}
+	idxBody, _ := io.ReadAll(idxResp.Body)
+	idxResp.Body.Close()
+	if !strings.Contains(string(idxBody), "Aegis Sandbox Control Plane") {
+		t.Fatalf("unexpected index.html content")
+	}
+
+	// 2. M3 Security Report JSON
+	secResp, err := http.Get(ts.URL + "/api/v1/reports/security")
+	if err != nil || secResp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /api/v1/reports/security failed: resp=%v err=%v", secResp, err)
+	}
+	secBody, _ := io.ReadAll(secResp.Body)
+	secResp.Body.Close()
+	if !strings.Contains(string(secBody), `"passed_cases": 20`) {
+		t.Fatalf("unexpected security report: %s", string(secBody))
+	}
+
+	// 3. M2 Benchmark Report JSON
+	benchResp, err := http.Get(ts.URL + "/api/v1/reports/bench")
+	if err != nil || benchResp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /api/v1/reports/bench failed: resp=%v err=%v", benchResp, err)
+	}
+	benchBody, _ := io.ReadAll(benchResp.Body)
+	benchResp.Body.Close()
+	if !strings.Contains(string(benchBody), `"zero_orphans_verified": true`) {
+		t.Fatalf("unexpected bench report: %s", string(benchBody))
 	}
 }

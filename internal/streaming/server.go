@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -16,21 +17,27 @@ import (
 // Server exposes the Go control-plane REST + SSE API for sessions, streaming execution,
 // artifact retrieval, and live pool/scheduler/reconciler observability.
 type Server struct {
-	prov       provider.SandboxProvider
-	pool       *pool.Pool
-	sched      *scheduler.Scheduler
-	rec        *reconciler.Reconciler
-	artifacts *ArtifactStore
-	mux       *http.ServeMux
+	prov               provider.SandboxProvider
+	pool               *pool.Pool
+	sched              *scheduler.Scheduler
+	rec                *reconciler.Reconciler
+	artifacts          *ArtifactStore
+	webDir             string
+	securityReportPath string
+	benchReportPath    string
+	mux                *http.ServeMux
 }
 
 // Dependencies wires control-plane components into the HTTP/SSE Server.
 type Dependencies struct {
-	Provider   provider.SandboxProvider
-	Pool       *pool.Pool
-	Scheduler  *scheduler.Scheduler
-	Reconciler *reconciler.Reconciler
-	Artifacts  *ArtifactStore
+	Provider           provider.SandboxProvider
+	Pool               *pool.Pool
+	Scheduler          *scheduler.Scheduler
+	Reconciler         *reconciler.Reconciler
+	Artifacts          *ArtifactStore
+	WebDir             string
+	SecurityReportPath string
+	BenchReportPath    string
 }
 
 // NewServer builds the HTTP/SSE Server handler.
@@ -40,12 +47,15 @@ func NewServer(deps Dependencies) *Server {
 		arts = NewArtifactStore(256)
 	}
 	s := &Server{
-		prov:      deps.Provider,
-		pool:      deps.Pool,
-		sched:     deps.Scheduler,
-		rec:       deps.Reconciler,
-		artifacts: arts,
-		mux:       http.NewServeMux(),
+		prov:               deps.Provider,
+		pool:               deps.Pool,
+		sched:              deps.Scheduler,
+		rec:                deps.Reconciler,
+		artifacts:          arts,
+		webDir:             deps.WebDir,
+		securityReportPath: deps.SecurityReportPath,
+		benchReportPath:    deps.BenchReportPath,
+		mux:                http.NewServeMux(),
 	}
 	s.registerRoutes()
 	return s
@@ -81,6 +91,30 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/v1/exec", s.handleExecSync)
 	s.mux.HandleFunc("POST /api/v1/exec/stream", s.handleExecStream)
 	s.mux.HandleFunc("GET /api/v1/artifacts/{id}", s.handleGetArtifact)
+	s.mux.HandleFunc("GET /api/v1/reports/security", s.handleReportFile(s.securityReportPath))
+	s.mux.HandleFunc("GET /api/v1/reports/bench", s.handleReportFile(s.benchReportPath))
+	if s.webDir != "" {
+		if info, err := os.Stat(s.webDir); err == nil && info.IsDir() {
+			s.mux.Handle("/", http.FileServer(http.Dir(s.webDir)))
+		}
+	}
+}
+
+func (s *Server) handleReportFile(path string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if strings.TrimSpace(path) == "" {
+			writeError(w, http.StatusNotFound, "report path not configured")
+			return
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			writeError(w, http.StatusNotFound, "report not found: "+err.Error())
+			return
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(raw)
+	}
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {

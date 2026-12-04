@@ -31,6 +31,9 @@ func main() {
 	maxQueue := flag.Int("max-queue", 32, "bounded scheduler queue depth")
 	memoryMB := flag.Int("memory-mb", 512, "per-sandbox cgroup v2 MemoryMax in MiB")
 	venvDir := flag.String("venv", defaultVenvDir(), "optional read-only Python venv directory mounted at /opt/venv")
+	webDir := flag.String("web-dir", "web", "directory serving the static monitoring & playground console")
+	secReport := flag.String("security-report", "eval/security_suite/report.json", "path to M3 20-case security JSON report")
+	benchReport := flag.String("bench-report", "eval/bench_report.json", "path to M2 benchmark JSON report")
 	flag.Parse()
 
 	if *mcpStdio {
@@ -100,10 +103,13 @@ func main() {
 	log.Printf("aegisd: warm pool ready: %+v", p.Stats())
 
 	srv := streaming.NewServer(streaming.Dependencies{
-		Provider:   bp,
-		Pool:       p,
-		Scheduler:  sched,
-		Reconciler: rec,
+		Provider:           bp,
+		Pool:               p,
+		Scheduler:          sched,
+		Reconciler:         rec,
+		WebDir:             *webDir,
+		SecurityReportPath: *secReport,
+		BenchReportPath:    *benchReport,
 	})
 	mcpSrv := mcp.NewServer(sched, srv.Artifacts())
 	srv.Mux().Handle("/mcp", mcpSrv)

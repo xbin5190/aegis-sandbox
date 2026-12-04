@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Aegis Sandbox Control Plane</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot" id="health-dot"></span>
+      <h1>aegis-sandbox</h1>
+      <span class="subtitle">Go Control Plane · Linux 6-Layer Micro-Sandbox · MCP</span>
+    </div>
+    <div class="caps" id="caps-bar"></div>
+  </header>
+
+  <main class="grid">
+    <!-- 1. Warm Pool & Scheduler Telemetry -->
+    <section class="card full">
+      <div class="card-head">
+        <h2>Warm Pool 水位与控制面遥测</h2>
+        <div class="actions">
+          <span class="muted" id="last-refresh">刷新中...</span>
+          <button class="btn ghost" id="btn-refresh">立即刷新</button>
+        </div>
+      </div>
+
+      <div class="metrics-grid" id="pool-metrics">
+        <div class="metric"><span class="label">Idle 就绪</span><strong id="m-idle">-</strong></div>
+        <div class="metric"><span class="label">Leased 租用中</span><strong id="m-leased">-</strong></div>
+        <div class="metric"><span class="label">Warming 预热中</span><strong id="m-warming">-</strong></div>
+        <div class="metric"><span class="label">Recycled 已回收</span><strong id="m-recycled">-</strong></div>
+        <div class="metric"><span class="label">Warm Hits 热命中</span><strong id="m-warmhits">-</strong></div>
+        <div class="metric"><span class="label">InFlight / Queue</span><strong id="m-queue">-</strong></div>
+        <div class="metric"><span class="label">Security Blocks</span><strong id="m-secblocks">-</strong></div>
+        <div class="metric"><span class="label">Reconciler 巡检</span><strong id="m-rec">-</strong></div>
+      </div>
+
+      <div class="watermark-wrap">
+        <div class="watermark-bar">
+          <div class="seg idle" id="bar-idle"></div>
+          <div class="seg leased" id="bar-leased"></div>
+          <div class="seg warming" id="bar-warming"></div>
+        </div>
+        <div class="watermark-legend" id="watermark-legend">Low: - · High: - · Max: -</div>
+      </div>
+    </section>
+
+    <!-- 2. Interactive SSE Stateful Sandbox Playground -->
+    <section class="card">
+      <div class="card-head">
+        <h2>实时 SSE 有状态代码沙盒</h2>
+        <div class="session-controls">
+          <input id="session-id" value="console-demo-1" placeholder="Session ID" />
+          <button class="btn ghost" id="btn-acquire">租用/续期</button>
+          <button class="btn danger" id="btn-release">释放回收</button>
+        </div>
+      </div>
+
+      <div class="presets">
+        <button class="chip" data-preset="pandas">Pandas 对账 + PNG</button>
+        <button class="chip" data-preset="stream">SSE 逐帧流式</button>
+        <button class="chip" data-preset="seccomp">红队探针 (Seccomp/PID1)</button>
+        <button class="chip" data-preset="timeout">死循环超时 SIGKILL</button>
+      </div>
+
+      <textarea id="code-editor" rows="11" spellcheck="false">import sys, time
+print("aegis-sandbox live SSE stream start")
+for i in range(1, 4):
+    print(f"step {i}/3 -> squared = {i*i}")
+    time.sleep(0.15)
+print("done!")</textarea>
+
+      <div class="run-bar">
+        <label class="muted">Timeout(s): <input id="timeout-sec" type="number" value="8" min="0.2" max="30" step="0.5" /></label>
+        <button class="btn primary" id="btn-run">SSE 实时执行</button>
+      </div>
+
+      <div class="terminal" id="sse-terminal">等待执行...</div>
+      <div class="artifacts" id="artifacts-box"></div>
+    </section>
+
+    <!-- 3. 20-Case Security Gate & Benchmark Reports -->
+    <section class="card">
+      <div class="card-head">
+        <h2>20 条安全门禁与压测基准</h2>
+        <div class="tabs">
+          <button class="tab active" data-tab="sec">安全门禁 (20/20)</button>
+          <button class="tab" data-tab="bench">冷热启动基准</button>
+        </div>
+      </div>
+
+      <div id="tab-sec" class="tab-panel">
+        <div class="summary-strip" id="sec-summary">加载安全报告中...</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>编号</th><th>结果</th><th>自愈</th><th>攻击场景与内核证据</th></tr>
+            </thead>
+            <tbody id="sec-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-bench" class="tab-panel hidden">
+        <div class="summary-strip" id="bench-summary">加载压测报告中...</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>场景</th><th>样本/并发</th><th>P50 / P95 / P99 (ms)</th><th>QPS</th></tr>
+            </thead>
+            <tbody id="bench-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

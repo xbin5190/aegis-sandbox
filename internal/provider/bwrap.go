@@ -107,7 +107,7 @@ func (p *BwrapProvider) Create(ctx context.Context, cfg SandboxConfig) (SandboxI
 		SeccompEnabled:  cfg.Limits.SeccompEnabled,
 	}
 
-	unitName := sanitizeUnitName("aegis-" + cfg.SandboxID)
+	unitName := sanitizeUnitName(fmt.Sprintf("aegis-%s-%d", cfg.SandboxID, time.Now().UnixNano()))
 	launch, err := isolation.BuildLaunchCommand(spec, ipcDir, workerScriptPath, seccompPath, unitName)
 	if err != nil {
 		return nil, err
