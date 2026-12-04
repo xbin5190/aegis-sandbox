@@ -187,18 +187,21 @@ func BuildLaunchCommand(
 	inner = append(inner, "bwrap")
 	inner = append(inner, bwrapArgs...)
 
-	// Wrap with `/bin/sh -c 'bpf="$1"; shift; exec "$@" 9<"$bpf"' _ <seccompPath> <inner...>`
-	// when seccomp is enabled so fd 9 is opened right before exec'ing prlimit/bwrap.
+	// Wrap with `env -i PATH=/usr/bin:/bin` BEFORE exec'ing prlimit/bwrap so even
+	// bwrap's own PID 1 (/proc/1/environ inside sandbox) never inherits host secrets.
+	// When seccomp is enabled, open seccomp.bpf on fd 9 via POSIX exec wrapper.
 	var execName string
 	var execArgs []string
 	if seccompFD > 0 {
 		execName = "/bin/sh"
-		execArgs = make([]string, 0, len(inner)+4)
-		execArgs = append(execArgs, "-c", `bpf="$1"; shift; exec "$@" 9<"$bpf"`, "_", seccompPath)
+		execArgs = make([]string, 0, len(inner)+6)
+		execArgs = append(execArgs, "-c", `bpf="$1"; shift; exec env -i PATH=/usr/bin:/bin "$@" 9<"$bpf"`, "_", seccompPath)
 		execArgs = append(execArgs, inner...)
 	} else {
-		execName = inner[0]
-		execArgs = inner[1:]
+		execName = "/usr/bin/env"
+		execArgs = make([]string, 0, len(inner)+2)
+		execArgs = append(execArgs, "-i", "PATH=/usr/bin:/bin")
+		execArgs = append(execArgs, inner...)
 	}
 
 	var cmd *exec.Cmd
