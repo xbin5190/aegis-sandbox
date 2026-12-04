@@ -1,0 +1,43 @@
+# Go build artifacts & binaries
+/bin/
+/dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.txt
+coverage.html
+
+# Runtime & sandbox ephemeral artifacts
+/tmp/
+*.sock
+*.pid
+*.log
+
+# Python / venv
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+
+# Frontend (M4)
+web/node_modules/
+web/dist/
+web/.vite/
+
+# Local secrets & env
+.env
+.env.*
+!.env.example
+
+# IDE & OS junk
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
